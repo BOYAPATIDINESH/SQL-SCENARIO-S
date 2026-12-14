@@ -1,0 +1,1035 @@
+
+-- E-COMMERCE CART ABANDONMENT AND CONVERSION FUNNEL
+-- MySQL Workbench - MySQL 8.0+
+
+-- 1. Create a new database
+
+DROP DATABASE IF EXISTS ecommerce_analysis_db;
+
+CREATE DATABASE ecommerce_analysis_db;
+
+USE ecommerce_analysis_db;
+
+
+-- 2. Create tables
+
+CREATE TABLE customers (
+    customer_id INT PRIMARY KEY,
+    customer_name VARCHAR(100),
+    email VARCHAR(100),
+    age INT,
+    age_group VARCHAR(20),
+    city VARCHAR(50)
+);
+
+CREATE TABLE products (
+    product_id INT PRIMARY KEY,
+    product_name VARCHAR(100),
+    category VARCHAR(50),
+    price DECIMAL(10,2)
+);
+
+CREATE TABLE orders (
+    order_id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT,
+    order_date DATE,
+    total_amount DECIMAL(10,2),
+    UNIQUE(customer_id, order_date),
+    FOREIGN KEY (customer_id) REFERENCES customers(customer_id)
+);
+
+CREATE TABLE order_items (
+    order_item_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT,
+    product_id INT,
+    quantity INT,
+    price DECIMAL(10,2),
+    FOREIGN KEY (order_id) REFERENCES orders(order_id),
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+CREATE TABLE payments (
+    payment_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT,
+    payment_method VARCHAR(30),
+    payment_status VARCHAR(30),
+    amount DECIMAL(10,2),
+    FOREIGN KEY (order_id) REFERENCES orders(order_id)
+);
+
+CREATE TABLE inventory_movements (
+    movement_id INT AUTO_INCREMENT PRIMARY KEY,
+    product_id INT,
+    movement_type VARCHAR(30),
+    quantity INT,
+    movement_date DATE,
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+CREATE TABLE shipments (
+    shipment_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT,
+    shipment_status VARCHAR(30),
+    shipment_date DATE,
+    FOREIGN KEY (order_id) REFERENCES orders(order_id)
+);
+
+CREATE TABLE cart_events (
+    event_id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT,
+    product_id INT,
+    event_type VARCHAR(30),
+    event_date DATE,
+    FOREIGN KEY (customer_id) REFERENCES customers(customer_id),
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+
+-- 3. Insert 100 customers
+
+INSERT INTO customers
+(customer_id, customer_name, email, age, age_group, city)
+
+WITH RECURSIVE customer_numbers AS (
+    SELECT 1 AS n
+    UNION ALL
+    SELECT n + 1
+    FROM customer_numbers
+    WHERE n < 100
+)
+
+SELECT
+    n,
+    CONCAT('Customer_', n),
+    CONCAT('customer', n, '@gmail.com'),
+    18 + MOD(n, 43),
+
+    CASE
+        WHEN 18 + MOD(n, 43) < 25 THEN '18-24'
+        WHEN 18 + MOD(n, 43) < 35 THEN '25-34'
+        WHEN 18 + MOD(n, 43) < 45 THEN '35-44'
+        ELSE '45+'
+    END,
+
+    CASE
+        WHEN MOD(n, 5) = 0 THEN 'Hyderabad'
+        WHEN MOD(n, 5) = 1 THEN 'Bangalore'
+        WHEN MOD(n, 5) = 2 THEN 'Chennai'
+        WHEN MOD(n, 5) = 3 THEN 'Mumbai'
+        ELSE 'Delhi'
+    END
+
+FROM customer_numbers;
+
+
+-- 4. Insert 20 products
+
+INSERT INTO products
+(product_id, product_name, category, price)
+
+WITH RECURSIVE product_numbers AS (
+    SELECT 1 AS n
+    UNION ALL
+    SELECT n + 1
+    FROM product_numbers
+    WHERE n < 20
+)
+
+SELECT
+    n,
+    CONCAT('Product_', n),
+
+    CASE
+        WHEN n BETWEEN 1 AND 5 THEN 'Electronics'
+        WHEN n BETWEEN 6 AND 10 THEN 'Fashion'
+        WHEN n BETWEEN 11 AND 15 THEN 'Home'
+        ELSE 'Books'
+    END,
+
+    500 + (n * 250)
+
+FROM product_numbers;
+
+
+-- 5. Insert inventory movements
+
+INSERT INTO inventory_movements
+(product_id, movement_type, quantity, movement_date)
+
+SELECT
+    product_id,
+    'STOCK_IN',
+    100,
+    '2026-12-08'
+FROM products;
+
+
+-- 6. Insert cart events for three days
+
+-- VIEW_PRODUCT events
+
+INSERT INTO cart_events
+(customer_id, product_id, event_type, event_date)
+
+SELECT
+    c.customer_id,
+    MOD(c.customer_id + DAY(d.event_date) - 1, 20) + 1,
+    'VIEW_PRODUCT',
+    d.event_date
+FROM customers c
+CROSS JOIN (
+    SELECT DATE('2026-12-08') AS event_date
+    UNION ALL SELECT DATE('2026-12-09')
+    UNION ALL SELECT DATE('2026-12-10')
+) d;
+
+
+-- ADD_TO_CART events
+
+INSERT INTO cart_events
+(customer_id, product_id, event_type, event_date)
+
+SELECT
+    c.customer_id,
+    MOD(c.customer_id + DAY(d.event_date) - 1, 20) + 1,
+    'ADD_TO_CART',
+    d.event_date
+FROM customers c
+CROSS JOIN (
+    SELECT DATE('2026-12-08') AS event_date
+    UNION ALL SELECT DATE('2026-12-09')
+    UNION ALL SELECT DATE('2026-12-10')
+) d
+WHERE MOD(c.customer_id, 5) <> 0;
+
+
+-- CHECKOUT_STARTED events
+
+INSERT INTO cart_events
+(customer_id, product_id, event_type, event_date)
+
+SELECT
+    c.customer_id,
+    MOD(c.customer_id + DAY(d.event_date) - 1, 20) + 1,
+    'CHECKOUT_STARTED',
+    d.event_date
+FROM customers c
+CROSS JOIN (
+    SELECT DATE('2026-12-08') AS event_date
+    UNION ALL SELECT DATE('2026-12-09')
+    UNION ALL SELECT DATE('2026-12-10')
+) d
+WHERE MOD(c.customer_id, 5) <> 0
+AND MOD(c.customer_id, 4) <> 0;
+
+
+-- ORDER_PLACED events
+
+INSERT INTO cart_events
+(customer_id, product_id, event_type, event_date)
+
+SELECT
+    c.customer_id,
+    MOD(c.customer_id + DAY(d.event_date) - 1, 20) + 1,
+    'ORDER_PLACED',
+    d.event_date
+FROM customers c
+CROSS JOIN (
+    SELECT DATE('2026-12-08') AS event_date
+    UNION ALL SELECT DATE('2026-12-09')
+    UNION ALL SELECT DATE('2026-12-10')
+) d
+WHERE MOD(c.customer_id, 5) <> 0
+AND MOD(c.customer_id, 4) <> 0
+AND MOD(c.customer_id, 6) <> 0;
+
+
+-- 7. Create orders from ORDER_PLACED events
+
+INSERT INTO orders
+(customer_id, order_date, total_amount)
+
+SELECT
+    ce.customer_id,
+    ce.event_date,
+    p.price
+FROM cart_events ce
+JOIN products p
+    ON ce.product_id = p.product_id
+WHERE ce.event_type = 'ORDER_PLACED';
+
+
+-- 8. Insert order items
+
+INSERT INTO order_items
+(order_id, product_id, quantity, price)
+
+SELECT
+    o.order_id,
+    ce.product_id,
+    1,
+    p.price
+FROM orders o
+JOIN cart_events ce
+    ON o.customer_id = ce.customer_id
+    AND o.order_date = ce.event_date
+    AND ce.event_type = 'ORDER_PLACED'
+JOIN products p
+    ON ce.product_id = p.product_id;
+
+
+-- 9. Insert payments
+
+INSERT INTO payments
+(order_id, payment_method, payment_status, amount)
+
+SELECT
+    order_id,
+    CASE
+        WHEN MOD(order_id, 2) = 0 THEN 'UPI'
+        ELSE 'Credit Card'
+    END,
+    'SUCCESS',
+    total_amount
+FROM orders;
+
+
+-- 10. Insert shipments
+
+INSERT INTO shipments
+(order_id, shipment_status, shipment_date)
+
+SELECT
+    order_id,
+    'PROCESSING',
+    order_date
+FROM orders;
+
+
+-- 11. Verify inserted data
+
+SELECT 'Customers' AS table_name, COUNT(*) AS total_records FROM customers
+UNION ALL
+SELECT 'Products', COUNT(*) FROM products
+UNION ALL
+SELECT 'Orders', COUNT(*) FROM orders
+UNION ALL
+SELECT 'Order Items', COUNT(*) FROM order_items
+UNION ALL
+SELECT 'Payments', COUNT(*) FROM payments
+UNION ALL
+SELECT 'Inventory Movements', COUNT(*) FROM inventory_movements
+UNION ALL
+SELECT 'Shipments', COUNT(*) FROM shipments
+UNION ALL
+SELECT 'Cart Events', COUNT(*) FROM cart_events;
+
+
+-- ==================================================
+-- FIRST 3 QUERIES: COMBINED 3-DAY OUTPUTS
+-- ==================================================
+
+
+-- QUERY 1: Daily conversion funnel for all three days
+
+SELECT
+    event_date,
+
+    COUNT(DISTINCT CASE
+        WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END) AS viewed_customers,
+
+    COUNT(DISTINCT CASE
+        WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END) AS cart_customers,
+
+    COUNT(DISTINCT CASE
+        WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END) AS checkout_customers,
+
+    COUNT(DISTINCT CASE
+        WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) AS ordered_customers,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS view_to_cart_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END), 0), 2
+    ) AS cart_to_checkout_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END), 0), 2
+    ) AS checkout_to_order_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS overall_conversion_rate
+
+FROM cart_events
+GROUP BY event_date
+ORDER BY event_date;
+
+
+-- QUERY 2: Top 10 abandoned products across all three days
+
+WITH abandoned_products AS (
+    SELECT
+        a.product_id,
+        p.product_name,
+        COUNT(*) AS abandoned_cart_count
+
+    FROM cart_events a
+
+    JOIN products p
+        ON a.product_id = p.product_id
+
+    LEFT JOIN cart_events purchased
+        ON a.customer_id = purchased.customer_id
+        AND a.product_id = purchased.product_id
+        AND a.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE a.event_type = 'ADD_TO_CART'
+    AND purchased.event_id IS NULL
+
+    GROUP BY a.product_id, p.product_name
+),
+
+ranked_products AS (
+    SELECT
+        product_id,
+        product_name,
+        abandoned_cart_count,
+
+        ROW_NUMBER() OVER (
+            ORDER BY abandoned_cart_count DESC, product_id
+        ) AS product_rank
+
+    FROM abandoned_products
+)
+
+SELECT
+    product_rank,
+    product_id,
+    product_name,
+    abandoned_cart_count
+FROM ranked_products
+WHERE product_rank <= 10
+ORDER BY product_rank;
+
+
+-- QUERY 3: Cart abandonment rate by age group across all three days
+
+WITH customer_cart_data AS (
+    SELECT
+        c.age_group,
+        ce.customer_id,
+        ce.product_id,
+        ce.event_date,
+
+        CASE
+            WHEN purchased.event_id IS NULL THEN 1
+            ELSE 0
+        END AS abandoned_cart
+
+    FROM cart_events ce
+
+    JOIN customers c
+        ON ce.customer_id = c.customer_id
+
+    LEFT JOIN cart_events purchased
+        ON ce.customer_id = purchased.customer_id
+        AND ce.product_id = purchased.product_id
+        AND ce.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE ce.event_type = 'ADD_TO_CART'
+)
+
+SELECT
+    age_group,
+    COUNT(*) AS total_carts,
+
+    SUM(abandoned_cart) AS abandoned_carts,
+
+    COUNT(*) - SUM(abandoned_cart) AS purchased_carts,
+
+    ROUND(
+        SUM(abandoned_cart) * 100.0 / COUNT(*), 2
+    ) AS abandonment_rate,
+
+    ROUND(
+        (COUNT(*) - SUM(abandoned_cart)) * 100.0 / COUNT(*), 2
+    ) AS purchase_rate
+
+FROM customer_cart_data
+GROUP BY age_group
+ORDER BY age_group;
+
+
+-- ==================================================
+-- NEXT 9 QUERIES: INDIVIDUAL DAILY OUTPUTS
+-- ==================================================
+
+
+-- DAY 1: 2026-12-08
+
+
+-- QUERY 4: Day 1 conversion funnel
+
+SELECT
+    event_date,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+    THEN customer_id END) AS viewed_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+    THEN customer_id END) AS cart_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+    THEN customer_id END) AS checkout_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+    THEN customer_id END) AS ordered_customers,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS view_to_cart_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END), 0), 2
+    ) AS cart_to_checkout_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END), 0), 2
+    ) AS checkout_to_order_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS overall_conversion_rate
+
+FROM cart_events
+WHERE event_date = '2026-12-08'
+GROUP BY event_date;
+
+
+-- QUERY 5: Day 1 top 10 abandoned products
+
+WITH abandoned_products AS (
+    SELECT
+        a.product_id,
+        p.product_name,
+        COUNT(*) AS abandoned_cart_count
+
+    FROM cart_events a
+
+    JOIN products p
+        ON a.product_id = p.product_id
+
+    LEFT JOIN cart_events purchased
+        ON a.customer_id = purchased.customer_id
+        AND a.product_id = purchased.product_id
+        AND a.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE a.event_type = 'ADD_TO_CART'
+    AND a.event_date = '2026-12-08'
+    AND purchased.event_id IS NULL
+
+    GROUP BY a.product_id, p.product_name
+),
+
+ranked_products AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            ORDER BY abandoned_cart_count DESC, product_id
+        ) AS product_rank
+    FROM abandoned_products
+)
+
+SELECT *
+FROM ranked_products
+WHERE product_rank <= 10
+ORDER BY product_rank;
+
+
+-- QUERY 6: Day 1 abandonment rate by age group
+
+WITH customer_cart_data AS (
+    SELECT
+        c.age_group,
+        ce.customer_id,
+        ce.product_id,
+
+        CASE
+            WHEN purchased.event_id IS NULL THEN 1
+            ELSE 0
+        END AS abandoned_cart
+
+    FROM cart_events ce
+
+    JOIN customers c
+        ON ce.customer_id = c.customer_id
+
+    LEFT JOIN cart_events purchased
+        ON ce.customer_id = purchased.customer_id
+        AND ce.product_id = purchased.product_id
+        AND ce.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE ce.event_type = 'ADD_TO_CART'
+    AND ce.event_date = '2026-12-08'
+)
+
+SELECT
+    age_group,
+    COUNT(*) AS total_carts,
+    SUM(abandoned_cart) AS abandoned_carts,
+    COUNT(*) - SUM(abandoned_cart) AS purchased_carts,
+
+    ROUND(SUM(abandoned_cart) * 100.0 / COUNT(*), 2)
+    AS abandonment_rate
+
+FROM customer_cart_data
+GROUP BY age_group
+ORDER BY age_group;
+
+
+-- DAY 2: 2026-12-09
+
+
+-- QUERY 7: Day 2 conversion funnel
+
+SELECT
+    event_date,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+    THEN customer_id END) AS viewed_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+    THEN customer_id END) AS cart_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+    THEN customer_id END) AS checkout_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+    THEN customer_id END) AS ordered_customers,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS view_to_cart_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END), 0), 2
+    ) AS cart_to_checkout_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END), 0), 2
+    ) AS checkout_to_order_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS overall_conversion_rate
+
+FROM cart_events
+WHERE event_date = '2026-12-09'
+GROUP BY event_date;
+
+
+-- QUERY 8: Day 2 top 10 abandoned products
+
+WITH abandoned_products AS (
+    SELECT
+        a.product_id,
+        p.product_name,
+        COUNT(*) AS abandoned_cart_count
+
+    FROM cart_events a
+
+    JOIN products p
+        ON a.product_id = p.product_id
+
+    LEFT JOIN cart_events purchased
+        ON a.customer_id = purchased.customer_id
+        AND a.product_id = purchased.product_id
+        AND a.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE a.event_type = 'ADD_TO_CART'
+    AND a.event_date = '2026-12-09'
+    AND purchased.event_id IS NULL
+
+    GROUP BY a.product_id, p.product_name
+),
+
+ranked_products AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            ORDER BY abandoned_cart_count DESC, product_id
+        ) AS product_rank
+    FROM abandoned_products
+)
+
+SELECT *
+FROM ranked_products
+WHERE product_rank <= 10
+ORDER BY product_rank;
+
+
+-- QUERY 9: Day 2 abandonment rate by age group
+
+WITH customer_cart_data AS (
+    SELECT
+        c.age_group,
+        ce.customer_id,
+        ce.product_id,
+
+        CASE
+            WHEN purchased.event_id IS NULL THEN 1
+            ELSE 0
+        END AS abandoned_cart
+
+    FROM cart_events ce
+
+    JOIN customers c
+        ON ce.customer_id = c.customer_id
+
+    LEFT JOIN cart_events purchased
+        ON ce.customer_id = purchased.customer_id
+        AND ce.product_id = purchased.product_id
+        AND ce.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE ce.event_type = 'ADD_TO_CART'
+    AND ce.event_date = '2026-12-09'
+)
+
+SELECT
+    age_group,
+    COUNT(*) AS total_carts,
+    SUM(abandoned_cart) AS abandoned_carts,
+    COUNT(*) - SUM(abandoned_cart) AS purchased_carts,
+
+    ROUND(SUM(abandoned_cart) * 100.0 / COUNT(*), 2)
+    AS abandonment_rate
+
+FROM customer_cart_data
+GROUP BY age_group
+ORDER BY age_group;
+
+
+-- DAY 3: 2026-12-10
+
+
+-- QUERY 10: Day 3 conversion funnel
+
+SELECT
+    event_date,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+    THEN customer_id END) AS viewed_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+    THEN customer_id END) AS cart_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+    THEN customer_id END) AS checkout_customers,
+
+    COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+    THEN customer_id END) AS ordered_customers,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS view_to_cart_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'ADD_TO_CART'
+        THEN customer_id END), 0), 2
+    ) AS cart_to_checkout_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'CHECKOUT_STARTED'
+        THEN customer_id END), 0), 2
+    ) AS checkout_to_order_rate,
+
+    ROUND(
+        COUNT(DISTINCT CASE WHEN event_type = 'ORDER_PLACED'
+        THEN customer_id END) * 100.0 /
+        NULLIF(COUNT(DISTINCT CASE WHEN event_type = 'VIEW_PRODUCT'
+        THEN customer_id END), 0), 2
+    ) AS overall_conversion_rate
+
+FROM cart_events
+WHERE event_date = '2026-12-10'
+GROUP BY event_date;
+
+
+-- QUERY 11: Day 3 top 10 abandoned products
+
+WITH abandoned_products AS (
+    SELECT
+        a.product_id,
+        p.product_name,
+        COUNT(*) AS abandoned_cart_count
+
+    FROM cart_events a
+
+    JOIN products p
+        ON a.product_id = p.product_id
+
+    LEFT JOIN cart_events purchased
+        ON a.customer_id = purchased.customer_id
+        AND a.product_id = purchased.product_id
+        AND a.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE a.event_type = 'ADD_TO_CART'
+    AND a.event_date = '2026-12-10'
+    AND purchased.event_id IS NULL
+
+    GROUP BY a.product_id, p.product_name
+),
+
+ranked_products AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            ORDER BY abandoned_cart_count DESC, product_id
+        ) AS product_rank
+    FROM abandoned_products
+)
+
+SELECT *
+FROM ranked_products
+WHERE product_rank <= 10
+ORDER BY product_rank;
+
+
+-- QUERY 12: Day 3 abandonment rate by age group
+
+WITH customer_cart_data AS (
+    SELECT
+        c.age_group,
+        ce.customer_id,
+        ce.product_id,
+
+        CASE
+            WHEN purchased.event_id IS NULL THEN 1
+            ELSE 0
+        END AS abandoned_cart
+
+    FROM cart_events ce
+
+    JOIN customers c
+        ON ce.customer_id = c.customer_id
+
+    LEFT JOIN cart_events purchased
+        ON ce.customer_id = purchased.customer_id
+        AND ce.product_id = purchased.product_id
+        AND ce.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE ce.event_type = 'ADD_TO_CART'
+    AND ce.event_date = '2026-12-10'
+)
+
+SELECT
+    age_group,
+    COUNT(*) AS total_carts,
+    SUM(abandoned_cart) AS abandoned_carts,
+    COUNT(*) - SUM(abandoned_cart) AS purchased_carts,
+
+    ROUND(SUM(abandoned_cart) * 100.0 / COUNT(*), 2)
+    AS abandonment_rate
+
+FROM customer_cart_data
+GROUP BY age_group
+ORDER BY age_group;
+
+-- CONVERSION FUNNEL DIAGRAM
+
+SELECT
+    event_date,
+    event_type,
+
+    COUNT(DISTINCT customer_id) AS total_customers,
+
+    REPEAT(
+        '█',
+        ROUND(COUNT(DISTINCT customer_id) / 2)
+    ) AS funnel_diagram
+
+FROM cart_events
+
+GROUP BY event_date, event_type
+
+ORDER BY
+    event_date,
+    FIELD(
+        event_type,
+        'VIEW_PRODUCT',
+        'ADD_TO_CART',
+        'CHECKOUT_STARTED',
+        'ORDER_PLACED'
+    );
+
+    -- TOP 10 ABANDONED PRODUCTS BAR DIAGRAM
+
+WITH abandoned_products AS (
+    SELECT
+        a.product_id,
+        p.product_name,
+        COUNT(*) AS abandoned_cart_count
+
+    FROM cart_events a
+
+    JOIN products p
+        ON a.product_id = p.product_id
+
+    LEFT JOIN cart_events purchased
+        ON a.customer_id = purchased.customer_id
+        AND a.product_id = purchased.product_id
+        AND a.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE a.event_type = 'ADD_TO_CART'
+      AND purchased.event_id IS NULL
+
+    GROUP BY
+        a.product_id,
+        p.product_name
+),
+
+ranked_products AS (
+    SELECT
+        product_id,
+        product_name,
+        abandoned_cart_count,
+
+        ROW_NUMBER() OVER (
+            ORDER BY abandoned_cart_count DESC, product_id
+        ) AS product_rank
+
+    FROM abandoned_products
+)
+
+SELECT
+    product_rank,
+    product_name,
+    abandoned_cart_count,
+
+    REPEAT(
+        '█',
+        abandoned_cart_count
+    ) AS abandoned_products_diagram
+
+FROM ranked_products
+
+WHERE product_rank <= 10
+
+ORDER BY product_rank;
+
+-- AGE GROUP CART ABANDONMENT DIAGRAM
+
+WITH customer_cart_data AS (
+    SELECT
+        c.age_group,
+        ce.customer_id,
+        ce.product_id,
+
+        CASE
+            WHEN purchased.event_id IS NULL THEN 1
+            ELSE 0
+        END AS abandoned_cart
+
+    FROM cart_events ce
+
+    JOIN customers c
+        ON ce.customer_id = c.customer_id
+
+    LEFT JOIN cart_events purchased
+        ON ce.customer_id = purchased.customer_id
+        AND ce.product_id = purchased.product_id
+        AND ce.event_date = purchased.event_date
+        AND purchased.event_type = 'ORDER_PLACED'
+
+    WHERE ce.event_type = 'ADD_TO_CART'
+),
+
+age_group_summary AS (
+    SELECT
+        age_group,
+        COUNT(*) AS total_carts,
+        SUM(abandoned_cart) AS abandoned_carts,
+
+        ROUND(
+            SUM(abandoned_cart) * 100.0 / COUNT(*),
+            2
+        ) AS abandonment_rate
+
+    FROM customer_cart_data
+
+    GROUP BY age_group
+)
+
+SELECT
+    age_group,
+    total_carts,
+    abandoned_carts,
+    abandonment_rate,
+
+    REPEAT(
+        '█',
+        ROUND(abandonment_rate / 2)
+    ) AS abandonment_diagram
+
+FROM age_group_summary
+
+ORDER BY age_group;
