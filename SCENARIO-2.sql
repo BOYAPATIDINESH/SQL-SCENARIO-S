@@ -1,59 +1,78 @@
-
--- CUSTOMER LIFETIME VALUE AND CHURN ANALYSIS
+-- =========================================
+-- CUSTOMER LIFETIME VALUE & CHURN ANALYSIS
 -- MySQL 8.0+
+-- =========================================
 
-CREATE DATABASE IF NOT EXISTS Customer_Churn_DB;
-USE Customer_Churn_DB;
+-- STEP 1: CREATE DATABASE
 
-SET @StartDate = '2025-01-01';
-SET @EndDate = '2025-12-31';
+CREATE DATABASE IF NOT EXISTS customer_lifetime_churn_db;
 
--- 1. DROP EXISTING TABLES
+USE customer_lifetime_churn_db;
 
-DROP TABLE IF EXISTS Orders;
-DROP TABLE IF EXISTS Customers;
+-- STEP 2: DROP OLD TABLES (FOR RE-RUNNING)
 
--- 2. CREATE CUSTOMERS TABLE
+DROP TABLE IF EXISTS order_items;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS customers;
 
-CREATE TABLE Customers (
-    CustomerID INT PRIMARY KEY,
-    CustomerName VARCHAR(50),
-    City VARCHAR(50),
-    RegistrationDate DATE
+
+-- STEP 3: CREATE CUSTOMERS TABLE
+
+CREATE TABLE customers (
+    customer_id INT PRIMARY KEY,
+    customer_name VARCHAR(100),
+    city VARCHAR(50)
 );
 
--- 3. CREATE ORDERS TABLE
 
-CREATE TABLE Orders (
-    OrderID INT PRIMARY KEY,
-    CustomerID INT,
-    OrderDate DATE,
-    OrderCategory VARCHAR(50),
-    OrderAmount DECIMAL(10,2),
-    OrderStatus VARCHAR(30),
+-- STEP 4: CREATE PRODUCTS TABLE
 
-    FOREIGN KEY (CustomerID)
-    REFERENCES Customers(CustomerID)
+CREATE TABLE products (
+    product_id INT PRIMARY KEY,
+    product_name VARCHAR(100),
+    category VARCHAR(50),
+    price DECIMAL(10,2)
 );
 
--- 4. INSERT 100 CUSTOMERS
 
-INSERT INTO Customers
-(CustomerID, CustomerName, City, RegistrationDate)
+-- STEP 5: CREATE ORDERS TABLE
 
-WITH RECURSIVE CustomerNumbers AS (
-    SELECT 1 AS n
+CREATE TABLE orders (
+    order_id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT,
+    order_date DATE,
 
-    UNION ALL
+    FOREIGN KEY (customer_id)
+    REFERENCES customers(customer_id)
+);
 
-    SELECT n + 1
-    FROM CustomerNumbers
-    WHERE n < 100
-)
+
+-- STEP 6: CREATE ORDER ITEMS TABLE
+
+CREATE TABLE order_items (
+    item_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT,
+    product_id INT,
+    quantity INT,
+    unit_price DECIMAL(10,2),
+
+    FOREIGN KEY (order_id)
+    REFERENCES orders(order_id),
+
+    FOREIGN KEY (product_id)
+    REFERENCES products(product_id)
+);
+
+
+-- STEP 7: INSERT 50 CUSTOMERS
+
+INSERT INTO customers
+(customer_id, customer_name, city)
 
 SELECT
     n,
-    CONCAT('Customer_', LPAD(n, 3, '0')),
+    CONCAT('Customer_', LPAD(n, 2, '0')),
 
     CASE MOD(n, 5)
         WHEN 0 THEN 'Hyderabad'
@@ -61,745 +80,428 @@ SELECT
         WHEN 2 THEN 'Chennai'
         WHEN 3 THEN 'Mumbai'
         ELSE 'Delhi'
-    END,
+    END
 
-    DATE_ADD('2024-01-01', INTERVAL MOD(n * 7, 300) DAY)
+FROM (
+    SELECT
+        ones.n + tens.n * 10 + 1 AS n
+    FROM
+        (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2
+         UNION ALL SELECT 3 UNION ALL SELECT 4
+         UNION ALL SELECT 5 UNION ALL SELECT 6
+         UNION ALL SELECT 7 UNION ALL SELECT 8
+         UNION ALL SELECT 9) ones
 
-FROM CustomerNumbers;
+    CROSS JOIN
 
--- 5. INSERT 200 ORDERS
+        (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2
+         UNION ALL SELECT 3 UNION ALL SELECT 4) tens
+) numbers;
 
-INSERT INTO Orders
-(OrderID, CustomerID, OrderDate, OrderCategory, OrderAmount, OrderStatus)
 
-WITH RECURSIVE OrderNumbers AS (
-    SELECT 1 AS n
+-- STEP 8: INSERT 100 PRODUCTS
 
-    UNION ALL
-
-    SELECT n + 1
-    FROM OrderNumbers
-    WHERE n < 200
-)
+INSERT INTO products
+(product_id, product_name, category, price)
 
 SELECT
     n,
+    CONCAT('Product_', LPAD(n, 3, '0')),
 
-    MOD((n - 1) * 37, 80) + 1,
-
-    DATE_ADD(
-        @StartDate,
-        INTERVAL MOD(n * 17, 365) DAY
-    ),
-
-    CASE MOD(n, 7)
+    CASE MOD(n, 5)
         WHEN 0 THEN 'Electronics'
         WHEN 1 THEN 'Fashion'
-        WHEN 2 THEN 'Home & Kitchen'
+        WHEN 2 THEN 'Home Appliances'
         WHEN 3 THEN 'Books'
-        WHEN 4 THEN 'Grocery'
-        WHEN 5 THEN 'Beauty'
-        ELSE 'Sports'
+        ELSE 'Accessories'
     END,
 
-    500 + MOD(n * 137, 9500),
+    100 + MOD(n * 37, 900)
 
-    CASE
-        WHEN MOD(n, 10) BETWEEN 0 AND 5 THEN 'Completed'
-        WHEN MOD(n, 10) IN (6, 7) THEN 'Cancelled'
-        WHEN MOD(n, 10) = 8 THEN 'Returned'
-        ELSE 'Pending'
-    END
-
-FROM OrderNumbers;
-
--- 6. VERIFY CUSTOMERS
-
-SELECT *
-FROM Customers
-ORDER BY CustomerID;
-
--- 7. VERIFY ORDERS
-
-SELECT *
-FROM Orders
-ORDER BY OrderID;
-
--- 8. CHECK TOTAL CUSTOMER AND ORDER COUNT
-
-SELECT
-    (SELECT COUNT(*) FROM Customers) AS TotalCustomers,
-    (SELECT COUNT(*) FROM Orders) AS TotalOrders;
-
--- 9. ORDER STATUS DISTRIBUTION
-
-SELECT
-    OrderStatus,
-    COUNT(*) AS TotalOrders
-FROM Orders
-GROUP BY OrderStatus;
-
--- 10. ORDER CATEGORY DISTRIBUTION
-
-SELECT
-    OrderCategory,
-    COUNT(*) AS TotalOrders
-FROM Orders
-GROUP BY OrderCategory;
-
--- 11. CUSTOMER LIFETIME VALUE AND CUSTOMER STATUS
-
-WITH CustomerSummary AS (
+FROM (
     SELECT
-        c.CustomerID,
-        c.CustomerName,
-        c.City,
+        ones.n + tens.n * 10 + 1 AS n
+    FROM
+        (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2
+         UNION ALL SELECT 3 UNION ALL SELECT 4
+         UNION ALL SELECT 5 UNION ALL SELECT 6
+         UNION ALL SELECT 7 UNION ALL SELECT 8
+         UNION ALL SELECT 9) ones
 
-        COUNT(o.OrderID) AS TotalCompletedOrders,
+    CROSS JOIN
 
-        COALESCE(SUM(o.OrderAmount), 0) AS TotalRevenue,
+        (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2
+         UNION ALL SELECT 3 UNION ALL SELECT 4
+         UNION ALL SELECT 5 UNION ALL SELECT 6
+         UNION ALL SELECT 7 UNION ALL SELECT 8
+         UNION ALL SELECT 9) tens
+) numbers;
 
-        MIN(o.OrderDate) AS FirstOrderDate,
 
-        MAX(o.OrderDate) AS LastOrderDate
+-- STEP 9: INSERT ORDERS FOR TWO MONTHS
 
-    FROM Customers c
+-- January: Customers 1 to 35
 
-    LEFT JOIN Orders o
-        ON c.CustomerID = o.CustomerID
-        AND o.OrderStatus = 'Completed'
-        AND o.OrderDate BETWEEN @StartDate AND @EndDate
+-- February: Customers 16 to 50
 
-    GROUP BY
-        c.CustomerID,
-        c.CustomerName,
-        c.City
-)
+INSERT INTO orders
+(customer_id, order_date)
 
 SELECT
-    CustomerID,
-    CustomerName,
-    City,
-    TotalCompletedOrders,
-    TotalRevenue,
-    FirstOrderDate,
-    LastOrderDate,
+    customer_id,
+    DATE_ADD(
+        '2025-01-01',
+        INTERVAL MOD(customer_id * 3, 27) DAY
+    )
+FROM customers
+WHERE customer_id BETWEEN 1 AND 35
+
+UNION ALL
+
+SELECT
+    customer_id,
+    DATE_ADD(
+        '2025-02-01',
+        INTERVAL MOD(customer_id * 5, 27) DAY
+    )
+FROM customers
+WHERE customer_id BETWEEN 16 AND 50;
+
+
+-- STEP 10: INSERT PRODUCTS INTO EACH ORDER
+
+-- Each order contains 2 different products.
+
+INSERT INTO order_items
+(order_id, product_id, quantity, unit_price)
+
+SELECT
+    o.order_id,
+    p.product_id,
+
+    1 + MOD(o.order_id + s.slot, 3),
+
+    p.price
+
+FROM orders o
+
+CROSS JOIN (
+    SELECT 1 AS slot
+    UNION ALL
+    SELECT 2
+) s
+
+JOIN products p
+    ON p.product_id =
+       MOD(o.order_id * 2 + s.slot * 17 - 1, 100) + 1;
+
+
+-- STEP 11: VERIFY DATA
+
+-- Check total customers
+
+SELECT COUNT(*) AS Total_Customers
+FROM customers;
+
+-- Check total products
+
+SELECT COUNT(*) AS Total_Products
+FROM products;
+
+-- Check total orders
+
+SELECT COUNT(*) AS Total_Orders
+FROM orders;
+
+-- Check total order items
+
+SELECT COUNT(*) AS Total_Order_Items
+FROM order_items;
+
+
+-- =========================================
+-- ORDER-WISE REVENUE REPORT
+-- =========================================
+
+-- This query calculates revenue for each order.
+
+SELECT
+    o.order_id,
+    c.customer_name,
+    o.order_date,
+
+    COUNT(DISTINCT oi.product_id) AS Products_Count,
+
+    SUM(oi.quantity * oi.unit_price) AS Order_Revenue
+
+FROM orders o
+
+JOIN customers c
+    ON o.customer_id = c.customer_id
+
+JOIN order_items oi
+    ON o.order_id = oi.order_id
+
+GROUP BY
+    o.order_id,
+    c.customer_name,
+    o.order_date
+
+ORDER BY
+    o.order_date,
+    o.order_id;
+
+
+-- =========================================
+-- TASK 1:
+-- CUSTOMER-WISE LIFETIME VALUE & CHURN
+-- =========================================
+
+-- Calculate:
+-- 1. Total Revenue
+-- 2. First Order Date
+-- 3. Last Order Date
+-- 4. Active / Churned Status
+
+SELECT
+    c.customer_id,
+    c.customer_name,
+
+    COALESCE(
+        SUM(oi.quantity * oi.unit_price), 0
+    ) AS Total_Revenue,
+
+    MIN(o.order_date) AS First_Order_Date,
+
+    MAX(o.order_date) AS Last_Order_Date,
 
     CASE
-        WHEN LastOrderDate IS NULL THEN 'Inactive'
-
-        WHEN LastOrderDate >= DATE_SUB(@EndDate, INTERVAL 90 DAY)
+        WHEN MAX(o.order_date) >= '2025-02-01'
             THEN 'Active'
 
-        WHEN LastOrderDate < DATE_SUB(@EndDate, INTERVAL 180 DAY)
-            THEN 'Churned'
+        ELSE 'Churned'
+    END AS Customer_Status
 
-        ELSE 'Inactive'
-    END AS CustomerStatus
+FROM customers c
 
-FROM CustomerSummary
-ORDER BY CustomerID;
+LEFT JOIN orders o
+    ON c.customer_id = o.customer_id
 
--- 12. MONTHLY NEW CUSTOMER AND RETURNING CUSTOMER REVENUE
+LEFT JOIN order_items oi
+    ON o.order_id = oi.order_id
 
-WITH RECURSIVE Months AS (
-    SELECT DATE('2025-01-01') AS MonthStart
+GROUP BY
+    c.customer_id,
+    c.customer_name
 
-    UNION ALL
+ORDER BY
+    c.customer_id;
 
-    SELECT DATE_ADD(MonthStart, INTERVAL 1 MONTH)
-    FROM Months
-    WHERE MonthStart < '2025-12-01'
-),
 
-FirstPurchase AS (
-    SELECT
-        CustomerID,
-        MIN(OrderDate) AS FirstOrderDate
-    FROM Orders
-    WHERE OrderStatus = 'Completed'
-    GROUP BY CustomerID
-),
+-- =========================================
+-- TASK 2:
+-- MONTHLY NEW VS RETURNING VS CHURNED
+-- =========================================
 
-MonthlyRevenue AS (
-    SELECT
-        DATE_FORMAT(o.OrderDate, '%Y-%m') AS RevenueMonth,
+-- Calculate monthly revenue from:
+-- 1. New Customers
+-- 2. Returning Customers
+-- 3. Churned Customers
+-- 4. Previous Month Revenue Lost Due To Churn
 
-        SUM(
-            CASE
-                WHEN DATE_FORMAT(o.OrderDate, '%Y-%m')
-                     = DATE_FORMAT(fp.FirstOrderDate, '%Y-%m')
-                THEN o.OrderAmount
-                ELSE 0
-            END
-        ) AS NewCustomerRevenue,
+WITH months AS (
 
-        SUM(
-            CASE
-                WHEN DATE_FORMAT(o.OrderDate, '%Y-%m')
-                     <> DATE_FORMAT(fp.FirstOrderDate, '%Y-%m')
-                THEN o.OrderAmount
-                ELSE 0
-            END
-        ) AS ReturningCustomerRevenue,
-
-        SUM(o.OrderAmount) AS TotalMonthlyRevenue,
-
-        COUNT(o.OrderID) AS TotalCompletedOrders
-
-    FROM Orders o
-
-    JOIN FirstPurchase fp
-        ON o.CustomerID = fp.CustomerID
-
-    WHERE o.OrderStatus = 'Completed'
-
-    GROUP BY DATE_FORMAT(o.OrderDate, '%Y-%m')
-)
-
-SELECT
-    DATE_FORMAT(m.MonthStart, '%Y-%m') AS ReportMonth,
-
-    COALESCE(mr.NewCustomerRevenue, 0) AS NewCustomerRevenue,
-
-    COALESCE(mr.ReturningCustomerRevenue, 0)
-        AS ReturningCustomerRevenue,
-
-    COALESCE(mr.TotalMonthlyRevenue, 0) AS TotalMonthlyRevenue,
-
-    COALESCE(mr.TotalCompletedOrders, 0) AS TotalCompletedOrders
-
-FROM Months m
-
-LEFT JOIN MonthlyRevenue mr
-    ON DATE_FORMAT(m.MonthStart, '%Y-%m') = mr.RevenueMonth
-
-ORDER BY m.MonthStart;
-
--- 13. MONTHLY CUSTOMER STATUS AND CHURNED LIFETIME REVENUE
-
-WITH RECURSIVE Months AS (
-    SELECT DATE('2025-01-01') AS MonthStart
+    SELECT DATE('2025-01-01') AS month_start
 
     UNION ALL
 
-    SELECT DATE_ADD(MonthStart, INTERVAL 1 MONTH)
-    FROM Months
-    WHERE MonthStart < '2025-12-01'
+    SELECT DATE('2025-02-01')
+
 ),
 
-MonthEnds AS (
-    SELECT
-        MonthStart,
-        LAST_DAY(MonthStart) AS MonthEnd
-    FROM Months
-),
+customer_month_data AS (
 
-CustomerMonthlyData AS (
     SELECT
-        m.MonthStart,
-        m.MonthEnd,
-        c.CustomerID,
+        m.month_start,
+        c.customer_id,
 
-        MAX(
-            CASE
-                WHEN o.OrderStatus = 'Completed'
-                 AND o.OrderDate <= m.MonthEnd
-                THEN o.OrderDate
-            END
-        ) AS LastOrderDate,
+        MIN(o.order_date) AS first_order_date,
 
         SUM(
             CASE
-                WHEN o.OrderStatus = 'Completed'
-                 AND o.OrderDate <= m.MonthEnd
-                THEN o.OrderAmount
+                WHEN o.order_date >= m.month_start
+                 AND o.order_date < DATE_ADD(
+                     m.month_start, INTERVAL 1 MONTH
+                 )
+                THEN oi.quantity * oi.unit_price
                 ELSE 0
             END
-        ) AS LifetimeRevenue
+        ) AS current_month_revenue,
 
-    FROM MonthEnds m
+        SUM(
+            CASE
+                WHEN o.order_date >= DATE_SUB(
+                     m.month_start, INTERVAL 1 MONTH
+                 )
+                 AND o.order_date < m.month_start
+                THEN oi.quantity * oi.unit_price
+                ELSE 0
+            END
+        ) AS previous_month_revenue
 
-    CROSS JOIN Customers c
+    FROM months m
 
-    LEFT JOIN Orders o
-        ON c.CustomerID = o.CustomerID
+    CROSS JOIN customers c
+
+    LEFT JOIN orders o
+        ON c.customer_id = o.customer_id
+
+    LEFT JOIN order_items oi
+        ON o.order_id = oi.order_id
 
     GROUP BY
-        m.MonthStart,
-        m.MonthEnd,
-        c.CustomerID
+        m.month_start,
+        c.customer_id
+
 ),
 
-CustomerStatus AS (
+classified_customers AS (
+
     SELECT
         *,
 
         CASE
-            WHEN LastOrderDate IS NULL THEN 'Inactive'
 
-            WHEN LastOrderDate >= DATE_SUB(MonthEnd, INTERVAL 90 DAY)
-                THEN 'Active'
+            WHEN current_month_revenue > 0
+             AND first_order_date >= month_start
+                THEN 'New'
 
-            WHEN LastOrderDate < DATE_SUB(MonthEnd, INTERVAL 180 DAY)
+            WHEN current_month_revenue > 0
+                THEN 'Returning'
+
+            WHEN previous_month_revenue > 0
                 THEN 'Churned'
 
-            ELSE 'Inactive'
-        END AS CustomerStatus
+            ELSE 'No Activity'
 
-    FROM CustomerMonthlyData
+        END AS customer_type
+
+    FROM customer_month_data
+
 )
 
 SELECT
-    DATE_FORMAT(MonthStart, '%Y-%m') AS ReportMonth,
 
-    COUNT(CASE WHEN CustomerStatus = 'Active' THEN 1 END)
-        AS ActiveCustomers,
-
-    COUNT(CASE WHEN CustomerStatus = 'Inactive' THEN 1 END)
-        AS InactiveCustomers,
-
-    COUNT(CASE WHEN CustomerStatus = 'Churned' THEN 1 END)
-        AS ChurnedCustomers,
-
-    COALESCE(
-        SUM(
-            CASE
-                WHEN CustomerStatus = 'Churned'
-                THEN LifetimeRevenue
-                ELSE 0
-            END
-        ), 0
-    ) AS ChurnedLifetimeRevenue
-
-FROM CustomerStatus
-
-GROUP BY MonthStart
-
-ORDER BY MonthStart;
-
--- 14. AT-RISK CUSTOMERS
--- Active in previous calendar month but no completed order
--- in the current calendar month.
-
-WITH RECURSIVE Months AS (
-    SELECT DATE('2025-02-01') AS MonthStart
-
-    UNION ALL
-
-    SELECT DATE_ADD(MonthStart, INTERVAL 1 MONTH)
-    FROM Months
-    WHERE MonthStart < '2025-12-01'
-),
-
-MonthlyActivity AS (
-    SELECT
-        CustomerID,
-        DATE_FORMAT(OrderDate, '%Y-%m') AS ActivityMonth,
-        COUNT(*) AS TotalOrders
-
-    FROM Orders
-
-    WHERE OrderStatus = 'Completed'
-
-    GROUP BY
-        CustomerID,
-        DATE_FORMAT(OrderDate, '%Y-%m')
-)
-
-SELECT
-    c.CustomerID,
-    c.CustomerName,
-    c.City,
-
-    DATE_FORMAT(m.MonthStart, '%Y-%m') AS CurrentMonth,
-
-    COALESCE(previous_month.TotalOrders, 0)
-        AS PreviousMonthOrders,
-
-    COALESCE(current_month.TotalOrders, 0)
-        AS CurrentMonthOrders,
-
-    'At Risk' AS CustomerRiskStatus
-
-FROM Months m
-
-CROSS JOIN Customers c
-
-JOIN MonthlyActivity previous_month
-    ON c.CustomerID = previous_month.CustomerID
-    AND previous_month.ActivityMonth =
-        DATE_FORMAT(DATE_SUB(m.MonthStart, INTERVAL 1 MONTH), '%Y-%m')
-
-LEFT JOIN MonthlyActivity current_month
-    ON c.CustomerID = current_month.CustomerID
-    AND current_month.ActivityMonth =
-        DATE_FORMAT(m.MonthStart, '%Y-%m')
-
-WHERE current_month.CustomerID IS NULL
-
-ORDER BY
-    m.MonthStart,
-    c.CustomerID;
-
--- 15. MONTHLY CUSTOMER STATUS REPORT
-
-WITH RECURSIVE Months AS (
-    SELECT DATE('2025-01-01') AS MonthStart
-
-    UNION ALL
-
-    SELECT DATE_ADD(MonthStart, INTERVAL 1 MONTH)
-    FROM Months
-    WHERE MonthStart < '2025-12-01'
-),
-
-MonthEnds AS (
-    SELECT
-        MonthStart,
-        LAST_DAY(MonthStart) AS MonthEnd
-    FROM Months
-),
-
-CustomerActivity AS (
-    SELECT
-        m.MonthStart,
-        m.MonthEnd,
-        c.CustomerID,
-
-        MAX(
-            CASE
-                WHEN o.OrderStatus = 'Completed'
-                 AND o.OrderDate <= m.MonthEnd
-                THEN o.OrderDate
-            END
-        ) AS LastOrderDate
-
-    FROM MonthEnds m
-
-    CROSS JOIN Customers c
-
-    LEFT JOIN Orders o
-        ON c.CustomerID = o.CustomerID
-
-    GROUP BY
-        m.MonthStart,
-        m.MonthEnd,
-        c.CustomerID
-),
-
-CustomerStatus AS (
-    SELECT
-        MonthStart,
-        CustomerID,
-
-        CASE
-            WHEN LastOrderDate IS NULL THEN 'Inactive'
-
-            WHEN LastOrderDate >= DATE_SUB(MonthEnd, INTERVAL 90 DAY)
-                THEN 'Active'
-
-            WHEN LastOrderDate < DATE_SUB(MonthEnd, INTERVAL 180 DAY)
-                THEN 'Churned'
-
-            ELSE 'Inactive'
-        END AS Status
-
-    FROM CustomerActivity
-)
-
-SELECT
-    DATE_FORMAT(MonthStart, '%Y-%m') AS ReportMonth,
-
-    COUNT(CASE WHEN Status = 'Active' THEN 1 END)
-        AS ActiveCustomers,
-
-    COUNT(CASE WHEN Status = 'Inactive' THEN 1 END)
-        AS InactiveCustomers,
-
-    COUNT(CASE WHEN Status = 'Churned' THEN 1 END)
-        AS ChurnedCustomers
-
-FROM CustomerStatus
-
-GROUP BY MonthStart
-
-ORDER BY MonthStart;
-
--- 16. YEARLY INDIVIDUAL CUSTOMER REPORT
--- Includes total revenue, first and last order dates,
--- customer status and revenue ranking.
-
-WITH CustomerYearlyData AS (
-    SELECT
-        c.CustomerID,
-        c.CustomerName,
-        c.City,
-
-        COUNT(o.OrderID) AS TotalCompletedOrders,
-
-        COALESCE(SUM(o.OrderAmount), 0) AS YearlyRevenue,
-
-        MIN(o.OrderDate) AS FirstOrderDate,
-
-        MAX(o.OrderDate) AS LastOrderDate
-
-    FROM Customers c
-
-    LEFT JOIN Orders o
-        ON c.CustomerID = o.CustomerID
-        AND o.OrderStatus = 'Completed'
-        AND o.OrderDate BETWEEN @StartDate AND @EndDate
-
-    GROUP BY
-        c.CustomerID,
-        c.CustomerName,
-        c.City
-)
-
-SELECT
-    CustomerID,
-    CustomerName,
-    City,
-    TotalCompletedOrders,
-    YearlyRevenue,
-    FirstOrderDate,
-    LastOrderDate,
-
-    DENSE_RANK() OVER (
-        ORDER BY YearlyRevenue DESC
-    ) AS RevenueRank,
-
-    CASE
-        WHEN LastOrderDate IS NULL THEN 'Inactive'
-
-        WHEN LastOrderDate >= DATE_SUB(@EndDate, INTERVAL 90 DAY)
-            THEN 'Active'
-
-        WHEN LastOrderDate < DATE_SUB(@EndDate, INTERVAL 180 DAY)
-            THEN 'Churned'
-
-        ELSE 'Inactive'
-    END AS CustomerStatus
-
-FROM CustomerYearlyData
-
-ORDER BY RevenueRank, CustomerID;
-
--- 17. YEARLY ORDER CATEGORY ANALYSIS
-
-SELECT
-    OrderCategory,
-
-    COUNT(*) AS TotalOrders,
+    month_start,
 
     COUNT(
-        CASE
-            WHEN OrderStatus = 'Completed' THEN 1
-        END
-    ) AS CompletedOrders,
-
-    COALESCE(
-        SUM(
-            CASE
-                WHEN OrderStatus = 'Completed'
-                THEN OrderAmount
-                ELSE 0
-            END
-        ), 0
-    ) AS TotalRevenue
-
-FROM Orders
-
-WHERE OrderDate BETWEEN @StartDate AND @EndDate
-
-GROUP BY OrderCategory
-
-ORDER BY TotalRevenue DESC;
-
--- 18. YEARLY BUSINESS SUMMARY
-
-WITH CustomerSummary AS (
-    SELECT
-        c.CustomerID,
-
-        MAX(
-            CASE
-                WHEN o.OrderStatus = 'Completed'
-                THEN o.OrderDate
-            END
-        ) AS LastOrderDate
-
-    FROM Customers c
-
-    LEFT JOIN Orders o
-        ON c.CustomerID = o.CustomerID
-        AND o.OrderDate BETWEEN @StartDate AND @EndDate
-
-    GROUP BY c.CustomerID
-),
-
-CustomerStatus AS (
-    SELECT
-        CustomerID,
-
-        CASE
-            WHEN LastOrderDate IS NULL THEN 'Inactive'
-
-            WHEN LastOrderDate >= DATE_SUB(@EndDate, INTERVAL 90 DAY)
-                THEN 'Active'
-
-            WHEN LastOrderDate < DATE_SUB(@EndDate, INTERVAL 180 DAY)
-                THEN 'Churned'
-
-            ELSE 'Inactive'
-        END AS Status
-
-    FROM CustomerSummary
-)
-
-SELECT
-    (SELECT COUNT(*) FROM Customers) AS TotalCustomers,
-
-    COUNT(*) AS TotalOrders,
-
-    SUM(CASE WHEN OrderStatus = 'Completed' THEN 1 ELSE 0 END)
-        AS CompletedOrders,
-
-    SUM(CASE WHEN OrderStatus = 'Cancelled' THEN 1 ELSE 0 END)
-        AS CancelledOrders,
-
-    SUM(CASE WHEN OrderStatus = 'Returned' THEN 1 ELSE 0 END)
-        AS ReturnedOrders,
-
-    SUM(CASE WHEN OrderStatus = 'Pending' THEN 1 ELSE 0 END)
-        AS PendingOrders,
+        CASE WHEN customer_type = 'New'
+        THEN customer_id END
+    ) AS New_Customers,
 
     SUM(
-        CASE
-            WHEN OrderStatus = 'Completed' THEN OrderAmount
-            ELSE 0
-        END
-    ) AS TotalRevenue,
+        CASE WHEN customer_type = 'New'
+        THEN current_month_revenue ELSE 0 END
+    ) AS New_Customer_Revenue,
 
-    ROUND(
+    COUNT(
+        CASE WHEN customer_type = 'Returning'
+        THEN customer_id END
+    ) AS Returning_Customers,
+
+    SUM(
+        CASE WHEN customer_type = 'Returning'
+        THEN current_month_revenue ELSE 0 END
+    ) AS Returning_Customer_Revenue,
+
+    COUNT(
+        CASE WHEN customer_type = 'Churned'
+        THEN customer_id END
+    ) AS Churned_Customers,
+
+    SUM(
+        CASE WHEN customer_type = 'Churned'
+        THEN current_month_revenue ELSE 0 END
+    ) AS Churned_Current_Month_Revenue,
+
+    SUM(
+        CASE WHEN customer_type = 'Churned'
+        THEN previous_month_revenue ELSE 0 END
+    ) AS Churned_Previous_Month_Revenue_Lost,
+
+    SUM(current_month_revenue) AS Total_Monthly_Revenue
+
+FROM classified_customers
+
+GROUP BY month_start
+
+ORDER BY month_start;
+
+
+-- =========================================
+-- TASK 3:
+-- AT-RISK CUSTOMER IDENTIFICATION
+-- =========================================
+
+-- Condition:
+-- Customers who placed orders in January
+-- but did not place any orders in February.
+
+WITH last_month_activity AS (
+
+    SELECT
+        o.customer_id,
+
         SUM(
-            CASE
-                WHEN OrderStatus = 'Completed' THEN OrderAmount
-                ELSE 0
-            END
-        ) /
-        NULLIF(
-            SUM(CASE WHEN OrderStatus = 'Completed' THEN 1 ELSE 0 END),
-            0
-        ),
-        2
-    ) AS AverageOrderValue,
+            oi.quantity * oi.unit_price
+        ) AS Last_Month_Revenue
 
-    (SELECT COUNT(*) FROM CustomerStatus WHERE Status = 'Active')
-        AS ActiveCustomers,
+    FROM orders o
 
-    (SELECT COUNT(*) FROM CustomerStatus WHERE Status = 'Inactive')
-        AS InactiveCustomers,
+    JOIN order_items oi
+        ON o.order_id = oi.order_id
 
-    (SELECT COUNT(*) FROM CustomerStatus WHERE Status = 'Churned')
-        AS ChurnedCustomers
+    WHERE o.order_date >= '2025-01-01'
+      AND o.order_date < '2025-02-01'
 
-FROM Orders
+    GROUP BY o.customer_id
 
-WHERE OrderDate BETWEEN @StartDate AND @EndDate;
-
--- 19. MONTHLY AT-RISK CUSTOMER COUNT
-
-WITH RECURSIVE Months AS (
-    SELECT DATE('2025-02-01') AS MonthStart
-
-    UNION ALL
-
-    SELECT DATE_ADD(MonthStart, INTERVAL 1 MONTH)
-    FROM Months
-    WHERE MonthStart < '2025-12-01'
 ),
 
-MonthlyActivity AS (
-    SELECT
-        CustomerID,
-        DATE_FORMAT(OrderDate, '%Y-%m') AS ActivityMonth,
-        COUNT(*) AS TotalOrders
+current_month_activity AS (
 
-    FROM Orders
+    SELECT DISTINCT
+        customer_id
 
-    WHERE OrderStatus = 'Completed'
+    FROM orders
 
-    GROUP BY
-        CustomerID,
-        DATE_FORMAT(OrderDate, '%Y-%m')
-),
+    WHERE order_date >= '2025-02-01'
+      AND order_date < '2025-03-01'
 
-AtRiskCustomers AS (
-    SELECT
-        m.MonthStart,
-        c.CustomerID
-
-    FROM Months m
-
-    CROSS JOIN Customers c
-
-    JOIN MonthlyActivity previous_month
-        ON c.CustomerID = previous_month.CustomerID
-        AND previous_month.ActivityMonth =
-            DATE_FORMAT(DATE_SUB(m.MonthStart, INTERVAL 1 MONTH), '%Y-%m')
-
-    LEFT JOIN MonthlyActivity current_month
-        ON c.CustomerID = current_month.CustomerID
-        AND current_month.ActivityMonth =
-            DATE_FORMAT(m.MonthStart, '%Y-%m')
-
-    WHERE current_month.CustomerID IS NULL
 )
 
 SELECT
-    DATE_FORMAT(MonthStart, '%Y-%m') AS ReportMonth,
+    c.customer_id,
+    c.customer_name,
+    c.city,
 
-    COUNT(CustomerID) AS TotalAtRiskCustomers
+    l.Last_Month_Revenue,
 
-FROM AtRiskCustomers
+    'At Risk' AS Customer_Status
 
-GROUP BY MonthStart
+FROM last_month_activity l
 
-ORDER BY MonthStart;
+JOIN customers c
+    ON l.customer_id = c.customer_id
 
--- 20. FINAL OUTPUT COUNTS
+LEFT JOIN current_month_activity cm
+    ON l.customer_id = cm.customer_id
 
-SELECT
-    'Customers' AS ReportName,
-    COUNT(*) AS TotalRows
-FROM Customers
+WHERE cm.customer_id IS NULL
 
-UNION ALL
+ORDER BY c.customer_id;
 
-SELECT
-    'Orders',
-    COUNT(*)
-FROM Orders
 
-UNION ALL
-
-SELECT
-    'Customer Lifetime Value',
-    COUNT(*)
-FROM Customers
-
-UNION ALL
-
-SELECT
-    'Yearly Customer Report',
-    COUNT(*)
-FROM Customers
-
-UNION ALL
-
-SELECT
-    'Order Category Analysis',
-    COUNT(DISTINCT OrderCategory)
-FROM Orders;
+-- =========================================
+-- END OF CUSTOMER CHURN PROJECT
+-- =========================================
